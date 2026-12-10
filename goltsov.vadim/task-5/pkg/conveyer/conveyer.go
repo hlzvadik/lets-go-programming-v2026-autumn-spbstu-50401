@@ -116,3 +116,48 @@ func (c *Conveyer) Recv(output string) (string, error) {
 	}
 	return v, nil
 }
+
+func (c *Conveyer) shutdown() {
+	c.doneOnce.Do(func() {
+		close(c.done)
+
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, ch := range c.channels {
+			close(ch)
+		}
+	})
+}
+
+func (c *Conveyer) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	c.mu.RLock()
+	tasks := append([]task(nil), c.tasks...)
+	c.mu.RUnlock()
+
+	var (
+		wg       sync.WaitGroup
+		errOnce  sync.Once
+		firstErr error
+	)
+
+	for _, t := range tasks {
+		wg.Add(1)
+		go func(t task) {
+			defer wg.Done()
+			if err := t(ctx); err != nil {
+				errOnce.Do(func() {
+					firstErr = err
+					cancel()
+				})
+			}
+		}(t)
+	}
+
+	wg.Wait()
+	c.shutdown()
+
+	return firstErr
+}
