@@ -1,0 +1,79 @@
+package conveyer
+
+import (
+	"context"
+	"sync"
+)
+
+type task func(ctx context.Context) error
+
+type Conveyer struct {
+	size     int
+	mu       sync.RWMutex
+	channels map[string]chan string
+	tasks    []task
+	done     chan struct{}
+	doneOnce sync.Once
+}
+
+func New(size int) *Conveyer {
+	return &Conveyer{
+		size:     size,
+		channels: make(map[string]chan string),
+		done:     make(chan struct{}),
+	}
+}
+
+func (c *Conveyer) getOrCreate(id string) chan string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	ch, ok := c.channels[id]
+	if !ok {
+		ch = make(chan string, c.size)
+		c.channels[id] = ch
+	}
+	return ch
+}
+
+func (c *Conveyer) addTask(t task) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.tasks = append(c.tasks, t)
+}
+
+func (c *Conveyer) RegisterDecorator(
+	fn func(ctx context.Context, input chan string, output chan string) error,
+	input string,
+	output string,
+) {
+	in := c.getOrCreate(input)
+	out := c.getOrCreate(output)
+	c.addTask(func(ctx context.Context) error { return fn(ctx, in, out) })
+}
+
+func (c *Conveyer) RegisterMultiplexer(
+	fn func(ctx context.Context, inputs []chan string, output chan string) error,
+	inputs []string,
+	output string,
+) {
+	ins := make([]chan string, 0, len(inputs))
+	for _, id := range inputs {
+		ins = append(ins, c.getOrCreate(id))
+	}
+	out := c.getOrCreate(output)
+	c.addTask(func(ctx context.Context) error { return fn(ctx, ins, out) })
+}
+
+func (c *Conveyer) RegisterSeparator(
+	fn func(ctx context.Context, input chan string, outputs []chan string) error,
+	input string,
+	outputs []string,
+) {
+	in := c.getOrCreate(input)
+	outs := make([]chan string, 0, len(outputs))
+	for _, id := range outputs {
+		outs = append(outs, c.getOrCreate(id))
+	}
+	c.addTask(func(ctx context.Context) error { return fn(ctx, in, outs) })
+}
