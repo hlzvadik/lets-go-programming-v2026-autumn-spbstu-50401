@@ -2,6 +2,7 @@ package conveyer
 
 import (
 	"context"
+	"errors"
 	"sync"
 )
 
@@ -76,4 +77,42 @@ func (c *Conveyer) RegisterSeparator(
 		outs = append(outs, c.getOrCreate(id))
 	}
 	c.addTask(func(ctx context.Context) error { return fn(ctx, in, outs) })
+}
+
+func (c *Conveyer) Send(input string, data string) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	ch, ok := c.channels[input]
+	if !ok {
+		return errors.New("chan not found")
+	}
+
+	select {
+	case <-c.done:
+		return errors.New("conveyer stopped")
+	default:
+	}
+
+	select {
+	case ch <- data:
+		return nil
+	case <-c.done:
+		return errors.New("conveyer stopped")
+	}
+}
+
+func (c *Conveyer) Recv(output string) (string, error) {
+	c.mu.RLock()
+	ch, ok := c.channels[output]
+	c.mu.RUnlock()
+	if !ok {
+		return "", errors.New("chan not found")
+	}
+
+	v, ok := <-ch
+	if !ok {
+		return "undefined", nil
+	}
+	return v, nil
 }
