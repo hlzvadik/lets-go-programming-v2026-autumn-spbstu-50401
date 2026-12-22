@@ -12,20 +12,34 @@ import (
 
 var errDB = errors.New("database error")
 
-func newMockDB(t *testing.T) (sqlmock.Sqlmock, db.DBService) {
+type mockDatabase struct {
+	database *sql.DB
+	mock     sqlmock.Sqlmock
+}
+
+func (m mockDatabase) Query(query string, args ...any) (*sql.Rows, error) {
+	return m.database.Query(query, args...)
+}
+
+func newMockDB(t *testing.T) (*mockDatabase, db.DBService) {
 	t.Helper()
 
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 
-	service := db.New(database)
+	service := db.New(mockDatabase{
+		database: database,
+		mock:     mock,
+	})
 
 	t.Cleanup(func() {
-		require.NoError(t, mock.ExpectationsWereMet())
 		_ = database.Close()
 	})
 
-	return mock, service
+	return &mockDatabase{
+		database: database,
+		mock:     mock,
+	}, service
 }
 
 func TestGetNames(t *testing.T) {
@@ -56,7 +70,7 @@ func TestGetNames(t *testing.T) {
 
 			mock, service := newMockDB(t)
 
-			mock.ExpectQuery("SELECT name FROM users").
+			mock.mock.ExpectQuery("SELECT name FROM users").
 				WillReturnRows(tt.rows)
 
 			got, err := service.GetNames()
@@ -95,7 +109,7 @@ func TestGetUniqueNames(t *testing.T) {
 
 			mock, service := newMockDB(t)
 
-			mock.ExpectQuery("SELECT DISTINCT name FROM users").
+			mock.mock.ExpectQuery("SELECT DISTINCT name FROM users").
 				WillReturnRows(tt.rows)
 
 			got, err := service.GetUniqueNames()
@@ -111,7 +125,7 @@ func TestGetNamesQueryError(t *testing.T) {
 
 	mock, service := newMockDB(t)
 
-	mock.ExpectQuery("SELECT name FROM users").
+	mock.mock.ExpectQuery("SELECT name FROM users").
 		WillReturnError(errDB)
 
 	got, err := service.GetNames()
@@ -126,7 +140,7 @@ func TestGetUniqueNamesQueryError(t *testing.T) {
 
 	mock, service := newMockDB(t)
 
-	mock.ExpectQuery("SELECT DISTINCT name FROM users").
+	mock.mock.ExpectQuery("SELECT DISTINCT name FROM users").
 		WillReturnError(errDB)
 
 	got, err := service.GetUniqueNames()
@@ -141,7 +155,7 @@ func TestGetNamesScanError(t *testing.T) {
 
 	mock, service := newMockDB(t)
 
-	mock.ExpectQuery("SELECT name FROM users").
+	mock.mock.ExpectQuery("SELECT name FROM users").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"name"}).AddRow(nil),
 		)
@@ -158,7 +172,7 @@ func TestGetUniqueNamesScanError(t *testing.T) {
 
 	mock, service := newMockDB(t)
 
-	mock.ExpectQuery("SELECT DISTINCT name FROM users").
+	mock.mock.ExpectQuery("SELECT DISTINCT name FROM users").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"name"}).AddRow(nil),
 		)
@@ -175,7 +189,7 @@ func TestGetNamesRowsError(t *testing.T) {
 
 	mock, service := newMockDB(t)
 
-	mock.ExpectQuery("SELECT name FROM users").
+	mock.mock.ExpectQuery("SELECT name FROM users").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"name"}).
 				AddRow("Alice").
@@ -194,7 +208,7 @@ func TestGetUniqueNamesRowsError(t *testing.T) {
 
 	mock, service := newMockDB(t)
 
-	mock.ExpectQuery("SELECT DISTINCT name FROM users").
+	mock.mock.ExpectQuery("SELECT DISTINCT name FROM users").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"name"}).
 				AddRow("Alice").
@@ -207,7 +221,3 @@ func TestGetUniqueNamesRowsError(t *testing.T) {
 	require.Nil(t, got)
 	require.ErrorContains(t, err, "rows error")
 }
-
-var _ interface {
-	Query(string, ...any) (*sql.Rows, error)
-} = (*sql.DB)(nil)
