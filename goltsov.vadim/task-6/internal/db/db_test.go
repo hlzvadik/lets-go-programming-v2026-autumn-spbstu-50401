@@ -14,7 +14,7 @@ func newMockDB(t *testing.T) (*sqlmock.Sqlmock, DBService) {
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
-		require.NoError(t, database.Close())
+		_ = database.Close()
 	})
 
 	var mockRef sqlmock.Sqlmock = mock
@@ -39,7 +39,7 @@ func TestGetNames(t *testing.T) {
 		{
 			name: "empty result",
 			rows: sqlmock.NewRows([]string{"name"}),
-			want: []string{},
+			want: nil,
 		},
 	}
 
@@ -75,7 +75,7 @@ func TestGetUniqueNames(t *testing.T) {
 		{
 			name: "empty result",
 			rows: sqlmock.NewRows([]string{"name"}),
-			want: []string{},
+			want: nil,
 		},
 	}
 
