@@ -1,40 +1,44 @@
-package wifi
+package wifi_test
 
 import (
 	"errors"
 	"net"
 	"testing"
 
-	"github.com/mdlayher/wifi"
+	wifiservice "github.com/hlzvadik/task-6/internal/wifi"
+	wifilib "github.com/mdlayher/wifi"
 	"github.com/stretchr/testify/require"
 )
 
+var errWiFi = errors.New("wifi error")
+
 type mockWiFi struct {
-	interfaces []*wifi.Interface
+	interfaces []*wifilib.Interface
 	err        error
 }
 
-func (m *mockWiFi) Interfaces() ([]*wifi.Interface, error) {
+func (m mockWiFi) Interfaces() ([]*wifilib.Interface, error) {
 	return m.interfaces, m.err
 }
 
 func TestGetAddresses(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
-		interfaces []*wifi.Interface
+		interfaces []*wifilib.Interface
 		err        error
 		want       []net.HardwareAddr
-		wantErr    bool
 	}{
 		{
 			name: "success",
-			interfaces: []*wifi.Interface{
+			interfaces: []*wifilib.Interface{
 				{HardwareAddr: net.HardwareAddr{0x00, 0x11, 0x22, 0x33, 0x44, 0x55}},
-				{HardwareAddr: net.HardwareAddr{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF}},
+				{HardwareAddr: net.HardwareAddr{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff}},
 			},
 			want: []net.HardwareAddr{
 				{0x00, 0x11, 0x22, 0x33, 0x44, 0x55},
-				{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF},
+				{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
 			},
 		},
 		{
@@ -42,25 +46,26 @@ func TestGetAddresses(t *testing.T) {
 			want: []net.HardwareAddr{},
 		},
 		{
-			name:    "interfaces error",
-			err:     errors.New("wifi error"),
-			wantErr: true,
+			name: "interfaces error",
+			err:  errWiFi,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			service := New(&mockWiFi{
+			t.Parallel()
+
+			service := wifiservice.New(mockWiFi{
 				interfaces: tt.interfaces,
 				err:        tt.err,
 			})
 
 			got, err := service.GetAddresses()
 
-			if tt.wantErr {
-				require.Error(t, err)
-				require.ErrorContains(t, err, "getting interfaces")
+			if tt.err != nil {
+				require.ErrorIs(t, err, tt.err)
 				require.Nil(t, got)
+
 				return
 			}
 
@@ -71,16 +76,17 @@ func TestGetAddresses(t *testing.T) {
 }
 
 func TestGetNames(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
-		interfaces []*wifi.Interface
+		interfaces []*wifilib.Interface
 		err        error
 		want       []string
-		wantErr    bool
 	}{
 		{
 			name: "success",
-			interfaces: []*wifi.Interface{
+			interfaces: []*wifilib.Interface{
 				{Name: "wlan0"},
 				{Name: "wlan1"},
 			},
@@ -91,25 +97,26 @@ func TestGetNames(t *testing.T) {
 			want: []string{},
 		},
 		{
-			name:    "interfaces error",
-			err:     errors.New("wifi error"),
-			wantErr: true,
+			name: "interfaces error",
+			err:  errWiFi,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			service := New(&mockWiFi{
+			t.Parallel()
+
+			service := wifiservice.New(mockWiFi{
 				interfaces: tt.interfaces,
 				err:        tt.err,
 			})
 
 			got, err := service.GetNames()
 
-			if tt.wantErr {
-				require.Error(t, err)
-				require.ErrorContains(t, err, "getting interfaces")
+			if tt.err != nil {
+				require.ErrorIs(t, err, tt.err)
 				require.Nil(t, got)
+
 				return
 			}
 
