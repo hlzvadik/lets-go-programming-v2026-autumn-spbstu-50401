@@ -3,6 +3,7 @@ package db_test
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -18,7 +19,12 @@ type mockDatabase struct {
 }
 
 func (m mockDatabase) Query(query string, args ...any) (*sql.Rows, error) {
-	return m.database.Query(query, args...)
+	rows, err := m.database.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("mock database query: %w", err)
+	}
+
+	return rows, nil
 }
 
 func newMockDB(t *testing.T) (*mockDatabase, db.DBService) {
